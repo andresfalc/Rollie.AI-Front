@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Card, Button } from "react-bootstrap";
+import { Card, Button, Alert } from "react-bootstrap";
 import { getSearchHistory, clearSearchHistory } from "../utils/history";
 
 export default function SearchHistory({
   onSearchRepeat,
   refreshToggle,
   onClear,
+  searchHistoryLimit = 10,
 }) {
   const [history, setHistory] = useState([]);
 
@@ -15,8 +16,8 @@ export default function SearchHistory({
 
   const handleClear = () => {
     clearSearchHistory();
-    setHistory([]); // limpieza inmediata visual
-    onClear(); // notifica al padre
+    setHistory([]);
+    onClear();
   };
 
   if (history.length === 0) return null;
@@ -29,6 +30,15 @@ export default function SearchHistory({
           Clear History
         </Button>
       </div>
+
+      {/* ✅ Mostrar advertencia si alcanzó el límite */}
+      {history.length >= searchHistoryLimit && (
+        <Alert variant="info" className="small py-2 px-3 mb-3">
+          You’ve reached your search history limit.{" "}
+          <strong>Upgrade your plan</strong> to keep more searches!
+        </Alert>
+      )}
+
       {history.map((entry, idx) => (
         <div key={idx} className="border-bottom py-2 small">
           <div>

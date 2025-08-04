@@ -1,6 +1,13 @@
 const HISTORY_KEY = "searchHistory";
 
-export function saveSearchToHistory(queryObj) {
+/**
+ * Guarda una nueva búsqueda en el historial, eliminando duplicados
+ * y limitando la longitud total según el parámetro `limit`.
+ * 
+ * @param {Object} queryObj - Objeto con filtros de búsqueda
+ * @param {number} limit - Número máximo de entradas a guardar
+ */
+export function saveSearchToHistory(queryObj, limit = 10) {
   let history = JSON.parse(localStorage.getItem(HISTORY_KEY)) || [];
 
   // Función para eliminar el timestamp y comparar solo el contenido de búsqueda
@@ -27,7 +34,7 @@ export function saveSearchToHistory(queryObj) {
     timestamp: new Date().toISOString(),
   };
 
-  const updatedHistory = [newEntry, ...history].slice(0, 10);
+  const updatedHistory = [newEntry, ...history].slice(0, limit);
   localStorage.setItem(HISTORY_KEY, JSON.stringify(updatedHistory));
 }
 

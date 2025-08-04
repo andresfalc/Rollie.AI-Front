@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet";
 import { useAuth } from "../../contexts/AuthContext";
-import { Button, Form, Container, Row, Col, Card } from "react-bootstrap";
+import {
+  Button,
+  Form,
+  Container,
+  Row,
+  Col,
+  Card,
+  Alert,
+} from "react-bootstrap";
 import { FaSearch, FaTimesCircle } from "react-icons/fa";
 import PageTransition from "../../components/PageTransition";
 import { saveSearchToHistory } from "../../utils/history";
@@ -12,6 +20,7 @@ import {
   getWatchByReference,
 } from "../../services/watchService";
 import SearchResultsModal from "../../components/searchResultsModal/SearchResultsModal";
+import AdvancedFilters from "../../components/AdvancedFilters";
 import "./Search.css"; // Import your custom styles
 
 export default function Search() {
@@ -24,6 +33,8 @@ export default function Search() {
     year: "",
     priceMin: "",
     priceMax: "",
+    currency: "",
+    extraInfo: "",
   });
 
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -38,6 +49,7 @@ export default function Search() {
   const [showAdvancedEnabled, setShowAdvancedEnabled] = useState(false);
   const [searchHistoryLimit, setSearchHistoryLimit] = useState(0);
   const [autocompleteEnabled, setAutocompleteEnabled] = useState(false);
+  const [limitExceeded, setLimitExceeded] = useState(false);
 
   // Obtener tier actual del usuario
   const userTier = tiers?.find((t) => t.id === user?.planId);
@@ -78,21 +90,27 @@ export default function Search() {
       let fetchedResults = [];
 
       if (showAdvancedEnabled && showAdvanced) {
-        // Avanzado: usamos filtros completos
         const payload = {
           referenceCode: filters.reference,
           colorDial: filters.color,
-          year: filters.year ? parseInt(filters.year) : null,
-          condition: filters.condition,
+          productionYear: filters.year ? parseInt(filters.year) : null,
+          watchCondition: filters.condition,
           minPrice: filters.priceMin ? parseFloat(filters.priceMin) : null,
           maxPrice: filters.priceMax ? parseFloat(filters.priceMax) : null,
+          currency: filters.currency || null,
+          watchInfo: filters.extraInfo || null,
         };
-        fetchedResults = await searchWatches(payload);
+        fetchedResults = await searchWatches(payload, user.userId);
       } else {
-        // Básico: solo referencia
         if (!filters.reference) return;
-        fetchedResults = await getWatchByReference(filters.reference);
+        fetchedResults = await getWatchByReference(
+          filters.reference,
+          user.userId
+        );
       }
+
+      // ✅ Resetear límite si fue exitosa
+      setLimitExceeded(false);
 
       // Guardar en historial si aplica
       if (searchHistoryLimit > 0) {
@@ -104,6 +122,15 @@ export default function Search() {
       setShowModal(true);
     } catch (err) {
       console.error("Search error:", err);
+      const errorMsg = err?.data?.error || "";
+
+      if (errorMsg.includes("ERR01")) {
+        setLimitExceeded(true);
+        setShowModal(false);
+        return;
+      }
+
+      setLimitExceeded(false);
       setResults([]);
       setShowModal(true);
     }
@@ -111,38 +138,60 @@ export default function Search() {
 
   const handleRepeatSearch = async (prevFilters) => {
     setFilters(prevFilters);
-    let fetchedResults = [];
     try {
-      if (
+      let fetchedResults = [];
+
+      const isAdvanced =
         showAdvancedEnabled &&
-        (filters.color.length ||
-          filters.year.length ||
-          filters.condition.length ||
-          filters.priceMin.length ||
-          filters.priceMax.length ||
-          filters.reference.length)
-      ) {
+        (prevFilters.color?.length ||
+          prevFilters.year?.length ||
+          prevFilters.condition?.length ||
+          prevFilters.priceMin?.length ||
+          prevFilters.priceMax?.length ||
+          prevFilters.currency?.length ||
+          prevFilters.extraInfo?.length);
+
+      if (isAdvanced) {
         setShowAdvanced(true);
         const payload = {
-          referenceCode: filters.reference,
-          colorDial: filters.color,
-          year: filters.year ? parseInt(filters.year) : null,
-          condition: filters.condition,
-          minPrice: filters.priceMin ? parseFloat(filters.priceMin) : null,
-          maxPrice: filters.priceMax ? parseFloat(filters.priceMax) : null,
+          referenceCode: prevFilters.reference,
+          colorDial: prevFilters.color,
+          productionYear: prevFilters.year ? parseInt(prevFilters.year) : null,
+          watchCondition: prevFilters.condition,
+          minPrice: prevFilters.priceMin
+            ? parseFloat(prevFilters.priceMin)
+            : null,
+          maxPrice: prevFilters.priceMax
+            ? parseFloat(prevFilters.priceMax)
+            : null,
+          currency: prevFilters.currency || null,
+          watchInfo: prevFilters.extraInfo || null,
         };
-        fetchedResults = await searchWatches(payload);
+        fetchedResults = await searchWatches(payload, user.userId);
       } else {
         setShowAdvanced(false);
-        if (!filters.reference) return;
-        fetchedResults = await getWatchByReference(filters.reference);
+        if (!prevFilters.reference) return;
+        fetchedResults = await getWatchByReference(
+          prevFilters.reference,
+          user.userId
+        );
       }
-      setTimeout(() => {
-        setShowModal(true);
-        setResults(fetchedResults);
-      }, 100);
+
+      // ✅ Resetear límite si fue exitosa
+      setLimitExceeded(false);
+      setResults(fetchedResults);
+      setShowModal(true);
     } catch (err) {
       console.error("Search error:", err);
+      const errorMsg = err?.data?.error || "";
+
+      if (errorMsg.includes("ERR01")) {
+        setLimitExceeded(true);
+        setShowModal(false);
+        return;
+      }
+
+      setLimitExceeded(false);
       setResults([]);
       setShowModal(true);
     }
@@ -161,6 +210,19 @@ export default function Search() {
             Find accurate prices and specs for luxury timepieces.
           </p>
         </div>
+
+        {limitExceeded && (
+          <Alert variant="warning" className="text-center mt-3">
+            <strong>You've reached your monthly search limit.</strong>
+            <br />
+            Upgrade your plan to perform more searches.
+            <div className="mt-2">
+              <a href="/plans" className="btn btn-sm btn-dark">
+                Upgrade Plan
+              </a>
+            </div>
+          </Alert>
+        )}
 
         <Form onSubmit={handleSearch}>
           <Card className="p-4 shadow-sm border-0">
@@ -229,55 +291,8 @@ export default function Search() {
                 </Button>
               </Col>
             </Row>
-
             {showAdvanced && (
-              <Row className="g-3 mt-3">
-                {[
-                  ["brand", "Brand", "e.g. Rolex"],
-                  [
-                    "condition",
-                    "Condition",
-                    "",
-                    ["", "New", "Used", "Like New"],
-                  ],
-                  ["color", "Color", "e.g. Black"],
-                  ["material", "Material", "e.g. Steel"],
-                  ["year", "Year", "e.g. 2022"],
-                  ["priceMin", "Min Price", "5000"],
-                  ["priceMax", "Max Price", "25000"],
-                ].map(([key, label, placeholder, options], i) => (
-                  <Col md={options ? 4 : key.includes("Price") ? 2 : 4} key={i}>
-                    <Form.Group controlId={key}>
-                      <Form.Label>{label}</Form.Label>
-                      {options ? (
-                        <Form.Select
-                          name={key}
-                          value={filters[key]}
-                          onChange={handleChange}
-                        >
-                          {options.map((opt, idx) => (
-                            <option value={opt} key={idx}>
-                              {opt || "Select..."}
-                            </option>
-                          ))}
-                        </Form.Select>
-                      ) : (
-                        <Form.Control
-                          type={
-                            key === "year" || key.includes("Price")
-                              ? "number"
-                              : "text"
-                          }
-                          name={key}
-                          value={filters[key]}
-                          onChange={handleChange}
-                          placeholder={placeholder}
-                        />
-                      )}
-                    </Form.Group>
-                  </Col>
-                ))}
-              </Row>
+              <AdvancedFilters filters={filters} handleChange={handleChange} />
             )}
           </Card>
         </Form>
@@ -288,11 +303,12 @@ export default function Search() {
           onSearchRepeat={handleRepeatSearch}
           refreshToggle={historyRefreshToggle}
           onClear={() => setHistoryRefreshToggle(!historyRefreshToggle)}
+          searchHistoryLimit={searchHistoryLimit} // 👈 aquí
         />
       )}
 
       <SearchResultsModal
-        show={showModal}
+        show={showModal && !limitExceeded}
         onHide={() => setShowModal(false)}
         results={results}
       />

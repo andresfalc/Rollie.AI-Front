@@ -1,20 +1,22 @@
 import api from "./api"; // este es tu wrapper de axios con headers y baseURL configurados
 
 // === 1. GET: Get full watch details by reference ===
-export const getWatchByReference = async (reference) => {
+export const getWatchByReference = async (reference, userId) => {
   try {
-    const res = await api.get(`/watches/${reference}`);
+    const res = await api.get(`/watches/${reference}`, {
+      params: { userId },
+    });
     return res.data?.result;
   } catch (err) {
     console.error("Error getting watch by reference:", err);
     throw err.response || err;
   }
-};
+}
 
 // === 2. POST: Search watches with filters ===
-export const searchWatches = async (filters) => {
+export const searchWatches = async (filters, userId) => {
   try {
-    const res = await api.post("/watches/search", filters);
+    const res = await api.post(`/watches/search?userId=${userId}`, filters);
     return res.data?.result;
   } catch (err) {
     console.error("Error searching watches:", err);
